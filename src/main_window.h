@@ -91,6 +91,9 @@ protected:
 
 private:
     void updateChart(QtCharts::QChart *chart, QtCharts::QXYSeries *series, const QModelIndex &index);
+    void loadMap();
+    QString readMapApiKey();
+    QString writeMapProvidersRepository(const QString &apiKey);
 
     Ui::MainWindow *ui;
 

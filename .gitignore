@@ -1,0 +1,3 @@
+# API key files (e.g. Thunderforest map key) - never commit these.
+*.key
+secrets/

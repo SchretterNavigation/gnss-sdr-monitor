@@ -48,6 +48,7 @@ class PreferencesDialog : public QDialog
 public:
     explicit PreferencesDialog(QWidget *parent = nullptr, QString settingsFileName = QString(""));
     ~PreferencesDialog();
+    static QString defaultMapApiKeyFile();
 
 private:
     Ui::PreferencesDialog *ui;
@@ -55,7 +56,8 @@ private:
 
 private slots:
     void onAccept();
-    
+    void browseMapApiKeyFile();
+
 };
 
 #endif  // GNSS_SDR_MONITOR_PREFERENCES_DIALOG_H_

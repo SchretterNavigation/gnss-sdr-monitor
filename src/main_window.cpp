@@ -38,7 +38,13 @@
 #include "preferences_dialog.h"
 #include "ui_main_window.h"
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlContext>
+#include <QQmlEngine>
+#include <QStandardPaths>
 #include <QtCharts>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkDatagram>
@@ -72,8 +78,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_mapDockWidget = new QDockWidget("Map", this);
     m_mapWidget = new QQuickWidget(this);
     m_mapWidget->rootContext()->setContextProperty("m_monitor_pvt_wrapper", m_monitorPvtWrapper);
-    m_mapWidget->setSource(QUrl(QStringLiteral("qrc:/qml/main.qml")));
     m_mapWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    loadMap();
     m_mapDockWidget->setWidget(m_mapWidget);
     addDockWidget(Qt::TopDockWidgetArea, m_mapDockWidget);
 
@@ -336,7 +342,90 @@ void MainWindow::showPreferences()
         &ChannelTableModel::setBufferSize);
     connect(preferences, &PreferencesDialog::accepted, this,
         &MainWindow::setPort);
+    connect(preferences, &PreferencesDialog::accepted, this,
+        &MainWindow::loadMap);
     preferences->exec();
+}
+
+// Map tiles: the Thunderforest API key is read from a separate key file so that
+// settings .conf files never contain the secret and can be committed safely.
+// Lookup order: THUNDERFOREST_API_KEY env var, then the file set in Preferences,
+// then the default file. With no key the map falls back to Esri (no key needed).
+QString MainWindow::readMapApiKey()
+{
+    const QString envKey = qEnvironmentVariable("THUNDERFOREST_API_KEY").trimmed();
+    if (!envKey.isEmpty())
+        {
+            return envKey;
+        }
+
+    m_settings.beginGroup("Preferences_Dialog");
+    QString keyFile = m_settings.value("map_api_key_file", PreferencesDialog::defaultMapApiKeyFile()).toString();
+    m_settings.endGroup();
+    if (keyFile.startsWith("~/"))
+        {
+            keyFile = QDir::homePath() + keyFile.mid(1);
+        }
+
+    QFile file(keyFile);
+    if (keyFile.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text))
+        {
+            qDebug() << "No map API key found (looked in" << keyFile << "), using Esri map tiles.";
+            return QString();
+        }
+    const QString key = QString::fromUtf8(file.readAll()).trimmed();
+    if (key.isEmpty())
+        {
+            qDebug() << "Map API key file" << keyFile << "is empty, using Esri map tiles.";
+        }
+    return key;
+}
+
+// Writes a Qt OSM-plugin provider file for Thunderforest Atlas with the key embedded,
+// in a private (0700) directory under the user's cache. Returns a file:// URL to the
+// directory, which is what osm.mapping.providersrepository.address expects.
+QString MainWindow::writeMapProvidersRepository(const QString &apiKey)
+{
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/gnss-sdr-monitor/map_providers";
+    if (!QDir().mkpath(dirPath))
+        {
+            return QString();
+        }
+    QFile::setPermissions(dirPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+
+    QJsonObject provider;
+    provider["UrlTemplate"] = "https://tile.thunderforest.com/atlas/%z/%x/%y.png?apikey=" + apiKey;
+    provider["ImageFormat"] = "png";
+    provider["QImageFormat"] = "Indexed8";
+    provider["ID"] = "thf-atlas-key";
+    provider["MaximumZoomLevel"] = 22;
+    provider["MapCopyRight"] = "<a href='https://www.thunderforest.com/'>Thunderforest</a>";
+    provider["DataCopyRight"] = "<a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors";
+
+    QFile file(dirPath + "/street");
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        {
+            return QString();
+        }
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    file.write(QJsonDocument(provider).toJson());
+    file.close();
+
+    return QUrl::fromLocalFile(dirPath + "/").toString();
+}
+
+void MainWindow::loadMap()
+{
+    const QString apiKey = readMapApiKey();
+    const QString repository = apiKey.isEmpty() ? QString() : writeMapProvidersRepository(apiKey);
+    const QString tileCache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/gnss-sdr-monitor/tiles";
+
+    // The map plugin is fixed once created, so reload the QML to apply a new key.
+    m_mapWidget->setSource(QUrl());
+    m_mapWidget->engine()->clearComponentCache();
+    m_mapWidget->rootContext()->setContextProperty("mapProvidersRepository", repository);
+    m_mapWidget->rootContext()->setContextProperty("mapTileCacheDirectory", tileCache);
+    m_mapWidget->setSource(QUrl(QStringLiteral("qrc:/qml/main.qml")));
 }
 
 void MainWindow::setPort()

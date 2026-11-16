@@ -73,6 +73,38 @@ This will let you send commands to control the GNSS-SDR instance that you are mo
 
 Once you complete these steps you are all set.
 
+## OpenStreetMap (OSM) with Qt
+
+### Map tiles and API key
+
+By default the map uses **Esri** tiles, which need no API key. To use **Thunderforest Atlas** tiles instead, you need a Thunderforest API key. The free "Hobby Project" tier is enough. Sign up or log in at [manage.thunderforest.com](https://manage.thunderforest.com/) to get one.
+
+The key is **not** stored in the source code or in the settings `.conf` file. It lives in its own text file, so `.conf` files can be committed without exposing the key. Save it like this:
+
+```bash
+mkdir -p ~/.config/gnss-sdr-monitor
+echo 'YOUR_THUNDERFOREST_KEY' > ~/.config/gnss-sdr-monitor/thunderforest.key
+chmod 600 ~/.config/gnss-sdr-monitor/thunderforest.key
+```
+
+The file should contain only the key. Leading and trailing whitespace and newlines are ignored.
+
+The key is looked up in this order:
+
+1. The `THUNDERFOREST_API_KEY` environment variable, which is handy for a quick test: `THUNDERFOREST_API_KEY=... ./src/gnss-sdr-monitor`
+2. The file set in **Edit > Preferences > Map API key file**. Only the file's *path* is saved in the settings `.conf`.
+3. The default file, `~/.config/gnss-sdr-monitor/thunderforest.key`
+
+If no key is found, the map falls back to Esri. If you change the key file in Preferences, the map reloads straight away.
+
+**Never commit your key.** `*.key` files and a `secrets/` folder are listed in `.gitignore` in case you keep the key file inside the repository. Keeping it outside the repository, at the default location, is safer still.
+
+### Qt Cache
+
+Qt stores a cache of tiles for potential offline use in '~/.cache/QtLocation'
+
+When a Thunderforest key is in use, the monitor uses its own tile cache at `~/.cache/gnss-sdr-monitor/tiles`. It also writes a private (owner-only) map provider file containing the key to `~/.cache/gnss-sdr-monitor/map_providers`. If the map still shows "API Key Required" tiles after you add a key, delete `~/.cache/gnss-sdr-monitor/` and restart the monitor.
+
 ## How to build gnss-sdr-monitor
 
 ### Install dependencies using software packages:

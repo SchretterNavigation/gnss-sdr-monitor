@@ -1,8 +1,8 @@
 // clang-format off
 
-import QtQuick 2.0
-import QtQuick.Window 2.0
-import QtLocation 5.6
+import QtQuick 2.7
+import QtQuick.Window 2.2
+import QtLocation 5.8
 import QtPositioning 5.6
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
@@ -14,19 +14,39 @@ Map
     id: map
     height: 300
 
-    plugin: Plugin
-    {
-        id: mapPlugin
-        name: "esri"
+    // Set from C++ (MainWindow::loadMap). A non-empty repository means a
+    // Thunderforest API key was found; otherwise fall back to Esri (no key needed).
+    property bool useThunderforest: mapProvidersRepository !== ""
 
-        PluginParameter
-        {
+    property Plugin thunderforestPlugin: Plugin {
+        name: "osm"
+        PluginParameter {
+            name: "osm.mapping.providersrepository.address"
+            value: mapProvidersRepository
+        }
+        PluginParameter {
+            name: "osm.mapping.cache.directory"
+            value: mapTileCacheDirectory
+        }
+        PluginParameter {
+            name: "osm.mapping.offline.directory"
+            value: ":/offline_tiles/"
+        }
+    }
+
+    property Plugin esriPlugin: Plugin {
+        name: "esri"
+        PluginParameter {
             name: "esri.mapping.maximumZoomLevel"
             value: 19.90
         }
     }
+
+    anchors.fill: parent
+    plugin: useThunderforest ? thunderforestPlugin : esriPlugin
+    activeMapType: map.supportedMapTypes[0] // OSM plugin: "street" = our Thunderforest provider file.
+    zoomLevel: 14
     center: cttc
-    zoomLevel: 15
 
     MapPolyline // Path of the vehicle.
     {
