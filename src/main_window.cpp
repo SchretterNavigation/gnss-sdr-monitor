@@ -107,6 +107,12 @@ MainWindow::MainWindow(QWidget *parent)
     addDockWidget(Qt::TopDockWidgetArea, m_acquisitionDockWidget); 
     connect(&m_updateTimer, &QTimer::timeout, m_acquisitionWidget, &AcquisitionWidget::redraw); 
 
+    // Acquisition Grid Heatmap 
+    m_acqHeatmapDockWidget = new QDockWidget("Acquisition Grid", this);
+    m_acqHeatmapWidget = new AcqHeatmapWidget(m_acqHeatmapDockWidget);
+    m_acqHeatmapDockWidget->setWidget(m_acqHeatmapWidget);
+    addDockWidget(Qt::TopDockWidgetArea, m_acqHeatmapDockWidget);
+
     // QMenuBar.
     ui->actionQuit->setIcon(QIcon::fromTheme("application-exit"));
     ui->actionQuit->setShortcuts(QKeySequence::Quit);
@@ -129,6 +135,7 @@ MainWindow::MainWindow(QWidget *parent)
     ui->mainToolBar->addAction(m_altitudeDockWidget->toggleViewAction());
     ui->mainToolBar->addAction(m_DOPDockWidget->toggleViewAction());
     ui->mainToolBar->addAction(m_acquisitionDockWidget->toggleViewAction()); 
+    ui->mainToolBar->addAction(m_acqHeatmapDockWidget->toggleViewAction());
     m_start->setEnabled(false);
     m_stop->setEnabled(true);
     m_clear->setEnabled(false);
@@ -172,7 +179,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionAboutQt, &QAction::triggered, qApp, &QApplication::aboutQt);
 
     // Step 4 check: find the max cell in the received frame and compare it with what gnss-sdr reported.
-    // Step 5 replaces this with the heatmap widget.
+    /*
     connect(m_acqGridAssembler, &AcqGridAssembler::frameReady, this, [this](const AcqGridFrame &f) {
         const auto it = std::max_element(f.magnitude.begin(), f.magnitude.end());
         const auto idx = static_cast<unsigned>(std::distance(f.magnitude.begin(), it));
@@ -184,7 +191,11 @@ MainWindow::MainWindow(QWidget *parent)
                  << "| found peak" << col * f.delay_decimation << f.doppler_min_hz + row * f.doppler_step_hz
                  << "| stat" << f.test_statistic << "thr" << f.threshold
                  << "| dropped" << m_acqGridAssembler->droppedFrames();
-    });
+    });*/
+
+    // Step 5 replaces this with the heatmap widget.
+    connect(m_acqGridAssembler, &AcqGridAssembler::frameReady, m_acqHeatmapWidget, &AcqHeatmapWidget::setFrame);
+
 
     // Load settings from last session.
     loadSettings();
@@ -342,6 +353,7 @@ void MainWindow::clearEntries()
     m_altitudeWidget->clear();
     m_DOPWidget->clear();
     m_acquisitionWidget->clear(); 
+    m_acqHeatmapWidget->clear(); 
 
     m_clear->setEnabled(false);
 }

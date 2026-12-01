@@ -61,6 +61,7 @@ set(SOURCES
     dop_widget.cpp
     acquisition_widget.cpp
     acq_grid_assembler.cpp
+    acq_heatmap_widget.cpp
     ${PROTO_SRCS}
     ${PROTO_SRCS2}
     ${PROTO_SRCS3}
