@@ -40,6 +40,7 @@
 #include "monitor_pvt.pb.h"
 #include "monitor_pvt_wrapper.h"
 #include "telecommand_widget.h"
+#include "acquisition_widget.h"
 #include <QAbstractTableModel>
 #include <QChart>
 #include <QChartView>
@@ -77,6 +78,7 @@ public slots:
     void toggleCapture();
     void receiveGnssSynchro();
     void receiveMonitorPvt();
+    void receiveAcquisition(); 
     void clearEntries();
     void quit();
     void showPreferences();
@@ -101,21 +103,26 @@ private:
     QDockWidget *m_telecommandDockWidget;
     QDockWidget *m_altitudeDockWidget;
     QDockWidget *m_DOPDockWidget;
+    QDockWidget *m_acquisitionDockWidget;
 
     QQuickWidget *m_mapWidget;
     TelecommandWidget *m_telecommandWidget;
     AltitudeWidget *m_altitudeWidget;
     DOPWidget *m_DOPWidget;
+    AcquisitionWidget *m_acquisitionWidget; 
 
     ChannelTableModel *m_model;
     QUdpSocket *m_socketGnssSynchro;
     QUdpSocket *m_socketMonitorPvt;
+    QUdpSocket *m_socketAcquisition; 
     gnss_sdr::Observables m_stocks;
+    gnss_sdr::Observables m_acquisition; 
     MonitorPvtWrapper *m_monitorPvtWrapper;
     gnss_sdr::MonitorPvt m_monitorPvt;
     std::vector<int> m_channels;
     quint16 m_portGnssSynchro;
     quint16 m_portMonitorPvt;
+    quint16 m_portAcquisition; 
     QSettings m_settings;
     QTimer m_updateTimer;
 

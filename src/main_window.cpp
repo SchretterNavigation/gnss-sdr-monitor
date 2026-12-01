@@ -99,6 +99,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_monitorPvtWrapper, &MonitorPvtWrapper::dopChanged, m_DOPWidget, &DOPWidget::addData);
     connect(&m_updateTimer, &QTimer::timeout, m_DOPWidget, &DOPWidget::redraw);
 
+    // AcquisitionWidget. 
+    m_acquisitionDockWidget = new QDockWidget("Acquisition", this); 
+    m_acquisitionWidget = new AcquisitionWidget(m_acquisitionDockWidget); 
+    m_acquisitionDockWidget->setWidget(m_acquisitionWidget); 
+    addDockWidget(Qt::TopDockWidgetArea, m_acquisitionDockWidget); 
+    connect(&m_updateTimer, &QTimer::timeout, m_acquisitionWidget, &AcquisitionWidget::redraw); 
+
     // QMenuBar.
     ui->actionQuit->setIcon(QIcon::fromTheme("application-exit"));
     ui->actionQuit->setShortcuts(QKeySequence::Quit);
@@ -120,6 +127,7 @@ MainWindow::MainWindow(QWidget *parent)
     ui->mainToolBar->addAction(m_mapDockWidget->toggleViewAction());
     ui->mainToolBar->addAction(m_altitudeDockWidget->toggleViewAction());
     ui->mainToolBar->addAction(m_DOPDockWidget->toggleViewAction());
+    ui->mainToolBar->addAction(m_acquisitionDockWidget->toggleViewAction()); 
     m_start->setEnabled(false);
     m_stop->setEnabled(true);
     m_clear->setEnabled(false);
@@ -147,10 +155,12 @@ MainWindow::MainWindow(QWidget *parent)
     // Sockets.
     m_socketGnssSynchro = new QUdpSocket(this);
     m_socketMonitorPvt = new QUdpSocket(this);
+    m_socketAcquisition = new QUdpSocket(this); 
 
     // Connect Signals & Slots.
     connect(m_socketGnssSynchro, &QUdpSocket::readyRead, this, &MainWindow::receiveGnssSynchro);
     connect(m_socketMonitorPvt, &QUdpSocket::readyRead, this, &MainWindow::receiveMonitorPvt);
+    connect(m_socketAcquisition, &QUdpSocket::readyRead, this, &MainWindow::receiveAcquisition); 
     connect(qApp, &QApplication::aboutToQuit, this, &MainWindow::quit);
     connect(ui->tableView, &QTableView::clicked, this, &MainWindow::expandPlot);
     connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::about);
@@ -250,6 +260,43 @@ void MainWindow::receiveMonitorPvt()
     }
 }
 
+void MainWindow::receiveAcquisition()
+{
+    bool newData = false;
+    while (m_socketAcquisition->hasPendingDatagrams())
+    {
+        QNetworkDatagram datagram = m_socketAcquisition->receiveDatagram();
+        if (!m_acquisition.ParseFromArray(datagram.data().constData(), datagram.data().size()))
+        {
+            qDebug() << "Failed to parse acquisition datagram";
+            continue;
+        }
+        if (!m_stop->isEnabled())
+        {
+            continue;  // capture is paused
+        }
+        for (int i = 0; i < m_acquisition.observable_size(); i++)
+        {
+            const gnss_sdr::GnssSynchro &obs = m_acquisition.observable(i);
+            if (obs.fs() == 0)
+            {
+                continue;
+            }
+            const double t = static_cast<double>(obs.acq_samplestamp_samples()) / obs.fs();
+            m_acquisitionWidget->addData(obs.channel_id(), obs.prn(), t, obs.acq_delay_samples(), obs.acq_doppler_hz());
+            newData = true;
+        }
+    }
+    if (newData)
+    {
+        m_clear->setEnabled(true);
+        if (!m_updateTimer.isActive())
+        {
+            m_updateTimer.start();
+        }
+    }
+}
+
 void MainWindow::clearEntries()
 {
     m_model->clearChannels();
@@ -257,6 +304,7 @@ void MainWindow::clearEntries()
 
     m_altitudeWidget->clear();
     m_DOPWidget->clear();
+    m_acquisitionWidget->clear(); 
 
     m_clear->setEnabled(false);
 }
@@ -433,11 +481,13 @@ void MainWindow::setPort()
     m_settings.beginGroup("Preferences_Dialog");
     m_portGnssSynchro = m_settings.value("port_gnss_synchro", 1112).toInt();
     m_portMonitorPvt = m_settings.value("port_monitor_pvt", 1111).toInt();
+    m_portAcquisition = m_settings.value("port_acquisition", 1235).toInt(); 
     m_settings.endGroup();
 
     m_socketGnssSynchro->disconnectFromHost();
     m_socketGnssSynchro->bind(QHostAddress::Any, m_portGnssSynchro);
     m_socketMonitorPvt->bind(QHostAddress::Any, m_portMonitorPvt);
+    m_socketAcquisition->bind(QHostAddress::Any, m_portAcquisition); 
 }
 
 void MainWindow::expandPlot(const QModelIndex &index)
