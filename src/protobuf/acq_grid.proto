@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package gnss_sdr;
+
+/* One Doppler row of an acquisition search grid.
+ * A full grid is sent as num_rows of these messages, all with the same search_id.
+ * Every row repeats the search metadata, so each datagram describes itself. */
+message AcqGridRow {
+  // Which search this row belongs to
+  int32 channel_id = 1;            // Receiver channel
+  uint32 prn = 2;                  // PRN being searched
+  string system = 3;               // "G" for GPS, "E" for Galileo, ...
+  string signal = 4;               // "1C" for GPS L1 C/A, ...
+  uint64 search_id = 5;            // Increments once per search on this channel
+  uint64 samplestamp_samples = 6;  // Sample count at the end of the search window
+  int64 fs = 7;                    // Sampling frequency of the grid's delay axis, in samples per second
+
+  // Grid geometry
+  uint32 num_rows = 8;             // Number of Doppler candidate rows (reference rows excluded)
+  uint32 num_delays = 9;           // Number of code-delay values per row as sent
+  double doppler_min_hz = 10;      // Doppler of row 0, in Hz
+  double doppler_step_hz = 11;     // Doppler spacing between rows, in Hz
+
+  // Search result
+  uint32 peak_delay_index = 12;    // Code-delay index of the grid maximum
+  double peak_doppler_hz = 13;     // Doppler of the grid maximum, in Hz
+  float test_statistic = 14;       // Detection statistic of this search
+  float threshold = 15;            // Detection threshold it was compared with
+  bool positive = 16;              // test_statistic > threshold
+
+  // This row
+  uint32 row_index = 17;           // 0 .. num_rows-1
+  repeated float magnitude = 18;   // num_delays values of |correlation|^2
+  uint32 delay_decimation = 19;    // Each magnitude value is the max over this many consecutive code delays (1 = none)
+}

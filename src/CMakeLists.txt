@@ -16,6 +16,10 @@ protobuf_generate_cpp(PROTO_SRCS2 PROTO_HDRS2 ${CMAKE_SOURCE_DIR}/src/protobuf/m
 set_property(SOURCE ${PROTO_SRCS2} PROPERTY SKIP_AUTOGEN ON)
 set_property(SOURCE ${PROTO_HDRS2} PROPERTY SKIP_AUTOGEN ON)
 
+protobuf_generate_cpp(PROTO_SRCS3 PROTO_HDRS3 ${CMAKE_SOURCE_DIR}/src/protobuf/acq_grid.proto)
+set_property(SOURCE ${PROTO_SRCS3} PROPERTY SKIP_AUTOGEN ON)
+set_property(SOURCE ${PROTO_HDRS3} PROPERTY SKIP_AUTOGEN ON)
+
 find_package(Qt5 COMPONENTS Core Gui Widgets Network PrintSupport Quick QuickWidgets Positioning Charts REQUIRED)
 if(NOT Qt5_FOUND)
      message(FATAL_ERROR "Fatal error: Qt5 required.")
@@ -56,8 +60,10 @@ set(SOURCES
     altitude_widget.cpp
     dop_widget.cpp
     acquisition_widget.cpp
+    acq_grid_assembler.cpp
     ${PROTO_SRCS}
     ${PROTO_SRCS2}
+    ${PROTO_SRCS3}
 )
 
 set(UI_SOURCES

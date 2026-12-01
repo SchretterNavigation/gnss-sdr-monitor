@@ -41,6 +41,7 @@
 #include "monitor_pvt_wrapper.h"
 #include "telecommand_widget.h"
 #include "acquisition_widget.h"
+#include "acq_grid_assembler.h"
 #include <QAbstractTableModel>
 #include <QChart>
 #include <QChartView>
@@ -79,6 +80,7 @@ public slots:
     void receiveGnssSynchro();
     void receiveMonitorPvt();
     void receiveAcquisition(); 
+    void receiveAcqGrid(); 
     void clearEntries();
     void quit();
     void showPreferences();
@@ -115,14 +117,19 @@ private:
     QUdpSocket *m_socketGnssSynchro;
     QUdpSocket *m_socketMonitorPvt;
     QUdpSocket *m_socketAcquisition; 
+    QUdpSocket *m_socketAcqGrid;
+
     gnss_sdr::Observables m_stocks;
     gnss_sdr::Observables m_acquisition; 
     MonitorPvtWrapper *m_monitorPvtWrapper;
     gnss_sdr::MonitorPvt m_monitorPvt;
+    gnss_sdr::AcqGridRow m_acqGridRow;
     std::vector<int> m_channels;
     quint16 m_portGnssSynchro;
     quint16 m_portMonitorPvt;
     quint16 m_portAcquisition; 
+    quint16 m_portAcqGrid;
+    AcqGridAssembler *m_acqGridAssembler;
     QSettings m_settings;
     QTimer m_updateTimer;
 

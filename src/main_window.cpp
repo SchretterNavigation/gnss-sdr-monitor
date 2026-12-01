@@ -50,6 +50,7 @@
 #include <QtNetwork/QNetworkDatagram>
 #include <iostream>
 #include <sstream>
+#include <algorithm>
 
 #define SETTINGS_FILE_NAME QString("gnss_sdr_monitor_settings.conf")
 
@@ -156,15 +157,34 @@ MainWindow::MainWindow(QWidget *parent)
     m_socketGnssSynchro = new QUdpSocket(this);
     m_socketMonitorPvt = new QUdpSocket(this);
     m_socketAcquisition = new QUdpSocket(this); 
+    m_socketAcqGrid = new QUdpSocket(this);
+    m_acqGridAssembler = new AcqGridAssembler(this);
 
     // Connect Signals & Slots.
     connect(m_socketGnssSynchro, &QUdpSocket::readyRead, this, &MainWindow::receiveGnssSynchro);
     connect(m_socketMonitorPvt, &QUdpSocket::readyRead, this, &MainWindow::receiveMonitorPvt);
     connect(m_socketAcquisition, &QUdpSocket::readyRead, this, &MainWindow::receiveAcquisition); 
+    connect(m_socketAcqGrid, &QUdpSocket::readyRead, this, &MainWindow::receiveAcqGrid);
+
     connect(qApp, &QApplication::aboutToQuit, this, &MainWindow::quit);
     connect(ui->tableView, &QTableView::clicked, this, &MainWindow::expandPlot);
     connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::about);
     connect(ui->actionAboutQt, &QAction::triggered, qApp, &QApplication::aboutQt);
+
+    // Step 4 check: find the max cell in the received frame and compare it with what gnss-sdr reported.
+    // Step 5 replaces this with the heatmap widget.
+    connect(m_acqGridAssembler, &AcqGridAssembler::frameReady, this, [this](const AcqGridFrame &f) {
+        const auto it = std::max_element(f.magnitude.begin(), f.magnitude.end());
+        const auto idx = static_cast<unsigned>(std::distance(f.magnitude.begin(), it));
+        const unsigned row = idx / f.num_delays;
+        const unsigned col = idx % f.num_delays;
+        qDebug() << "grid" << f.search_id << "ch" << f.channel_id << "PRN" << f.prn
+                 << "t" << f.time_s << "size" << f.num_rows << "x" << f.num_delays
+                 << "| sent peak" << f.peak_delay_index << f.peak_doppler_hz
+                 << "| found peak" << col * f.delay_decimation << f.doppler_min_hz + row * f.doppler_step_hz
+                 << "| stat" << f.test_statistic << "thr" << f.threshold
+                 << "| dropped" << m_acqGridAssembler->droppedFrames();
+    });
 
     // Load settings from last session.
     loadSettings();
@@ -293,6 +313,23 @@ void MainWindow::receiveAcquisition()
         if (!m_updateTimer.isActive())
         {
             m_updateTimer.start();
+        }
+    }
+}
+
+void MainWindow::receiveAcqGrid()
+{
+    while (m_socketAcqGrid->hasPendingDatagrams())
+    {
+        QNetworkDatagram datagram = m_socketAcqGrid->receiveDatagram();
+        if (!m_acqGridRow.ParseFromArray(datagram.data().constData(), datagram.data().size()))
+        {
+            qDebug() << "Failed to parse acq grid datagram";
+            continue;
+        }
+        if (m_stop->isEnabled())
+        {
+            m_acqGridAssembler->addRow(m_acqGridRow);
         }
     }
 }
@@ -482,12 +519,14 @@ void MainWindow::setPort()
     m_portGnssSynchro = m_settings.value("port_gnss_synchro", 1112).toInt();
     m_portMonitorPvt = m_settings.value("port_monitor_pvt", 1111).toInt();
     m_portAcquisition = m_settings.value("port_acquisition", 1235).toInt(); 
+    m_portAcqGrid = m_settings.value("port_acq_grid", 1236).toInt();
     m_settings.endGroup();
 
     m_socketGnssSynchro->disconnectFromHost();
     m_socketGnssSynchro->bind(QHostAddress::Any, m_portGnssSynchro);
     m_socketMonitorPvt->bind(QHostAddress::Any, m_portMonitorPvt);
     m_socketAcquisition->bind(QHostAddress::Any, m_portAcquisition); 
+    m_socketAcqGrid->bind(QHostAddress::Any, m_portAcqGrid);
 }
 
 void MainWindow::expandPlot(const QModelIndex &index)
