@@ -6,6 +6,18 @@
 
 This program is a graphical user interface developed with [Qt](https://www.qt.io/) for monitoring the status of [GNSS-SDR](https://gnss-sdr.org) in real time.
 
+> **About this fork**
+>
+> This is a fork of [acebrianjuan/gnss-sdr-monitor](https://github.com/acebrianjuan/gnss-sdr-monitor). It adds live **acquisition monitoring**: a time series of code delay and Doppler for one channel, plus a heatmap and a 3D surface of the full code-delay × Doppler search grid. See [Acquisition monitoring](#acquisition-monitoring).
+>
+> **The acquisition views need a modified GNSS-SDR.** They depend on features that upstream GNSS-SDR doesn't have: acquisition-only channels and streaming of the acquisition search grid. Use the `my_feature` branch of [SchretterNavigation/gnss-sdr](https://github.com/SchretterNavigation/gnss-sdr/tree/my_feature):
+>
+> ```bash
+> git clone -b my_feature https://github.com/SchretterNavigation/gnss-sdr
+> ```
+>
+> Then build it as described in the [GNSS-SDR build instructions](https://gnss-sdr.org/build-and-install/). Everything else in the monitor (channel table, map, altitude, DOP, telecommand) still works with upstream GNSS-SDR, but the acquisition docks will stay empty.
+
 ![](./screenshots/gnss-sdr-monitor.png)
 
 <table style="width:100%">
@@ -73,6 +85,52 @@ This will let you send commands to control the GNSS-SDR instance that you are mo
 
 Once you complete these steps you are all set.
 
+## Acquisition monitoring
+
+> Requires the `my_feature` branch of [SchretterNavigation/gnss-sdr](https://github.com/SchretterNavigation/gnss-sdr/tree/my_feature). See the note at the top of this README.
+
+Normally, a GNSS-SDR channel acquires a satellite once and then moves to tracking, so acquisition results only appear for a moment. This fork can dedicate a channel to **staying in acquisition**: it searches the same satellite again and again and streams every result to the monitor. Three docks show the results. Each can be toggled from the toolbar.
+
+| Dock | What it shows | Data source |
+|---|---|---|
+| **Acquisition** | Code delay and Doppler of each search over time, for one selected channel. A spin box picks the channel. Code delay forms a sawtooth because of code Doppler; the Doppler itself changes slowly. | `AcquisitionMonitor.udp_port` (default **1235**) |
+| **Acquisition Grid** | Heatmap of the full search grid for the latest search: code delay on x, Doppler on y, and colour as \|correlation\|² on a dB scale relative to the peak. A red ring marks the detected peak. The title shows PRN, peak position, test statistic, threshold and the detection result. | `AcquisitionMonitor.grid_udp_port` (default **1236**) |
+| **Acquisition 3D** | The same grid as a rotatable 3D surface, with normalized \|correlation\|² as height. Right-drag to rotate, scroll to zoom. | same as the heatmap |
+
+### GNSS-SDR configuration
+
+Add these lines to your GNSS-SDR configuration file. This example dedicates channel 7 to GPS PRN 1, searching every 250 ms:
+
+```ini
+;######### DEDICATED ACQUISITION-ONLY CHANNEL ##########
+Channel7.satellite=1
+Channel7.acquisition_only=true
+Channel7.acquisition_only_interval_ms=250
+Acquisition_1C7.repeat_satellite=true
+
+;######## ACQUISITION MONITOR CONFIG #########
+AcquisitionMonitor.enable_monitor=true
+AcquisitionMonitor.client_addresses=127.0.0.1
+AcquisitionMonitor.udp_port=1235
+AcquisitionMonitor.grid_udp_port=1236
+AcquisitionMonitor.grid_delay_decimation=4
+```
+
+| Parameter | Meaning |
+|---|---|
+| `ChannelN.acquisition_only` | `true` keeps channel N in acquisition permanently. It never goes to tracking. |
+| `ChannelN.acquisition_only_interval_ms` | Minimum time between searches, measured in signal time. `0` means back to back, which slows file processing a lot when `Acquisition_XX.blocking=true`. 250 ms is a good default. |
+| `ChannelN.satellite` / `Acquisition_XXN.repeat_satellite` | Pin the channel to one PRN, and keep searching it after a failed search instead of moving to another satellite. |
+| `AcquisitionMonitor.udp_port` | Port for per-search results (delay, Doppler). These are sent for **positive** acquisitions from every channel; the Acquisition dock filters by channel. |
+| `AcquisitionMonitor.grid_udp_port` | Port for the search grid. Only acquisition-only channels send it. `0` (the default) disables it. |
+| `AcquisitionMonitor.grid_delay_decimation` | Max-pools this many neighbouring code delays into one value before sending (default `4`). This keeps each grid of about 650 KB under the default Linux UDP receive buffer, and max-pooling keeps the correlation peak at full height. Use `8` if the 3D view feels slow. |
+
+The grid is sent as one UDP datagram per Doppler row, using the `AcqGridRow` protobuf message in [`src/protobuf/acq_grid.proto`](src/protobuf/acq_grid.proto). The monitor reassembles the rows into a complete grid before drawing. The same `.proto` file must be used on both sides, so keep it identical to GNSS-SDR's `docs/protobuf/acq_grid.proto`.
+
+### Monitor ports
+
+The monitor listens on 1235 and 1236 by default. These two ports are not in the Preferences dialog yet. To change them, edit the `port_acquisition` and `port_acq_grid` keys in the `[Preferences_Dialog]` group of `gnss_sdr_monitor_settings.conf`.
+
 ## OpenStreetMap (OSM) with Qt
 
 ### Map tiles and API key
@@ -116,9 +174,11 @@ If you are using Debian 10, Ubuntu 18.04 or above, this can be done by copying a
 ~~~~
 $ sudo apt install build-essential cmake git libboost-dev libboost-system-dev \
        libprotobuf-dev protobuf-compiler qtbase5-dev qtdeclarative5-dev qtpositioning5-dev \
-       libqt5charts5-dev qml-module-qtquick2 qml-module-qtquick-controls2 qml-module-qtquick-window2 \
-       qml-module-qtlocation qml-module-qtpositioning qml-module-qtquick-layouts
+       libqt5charts5-dev libqt5datavisualization5-dev qml-module-qtquick2 qml-module-qtquick-controls2 \
+       qml-module-qtquick-window2 qml-module-qtlocation qml-module-qtpositioning qml-module-qtquick-layouts
 ~~~~
+
+`libqt5datavisualization5-dev` (Qt Data Visualization) is new in this fork. The Acquisition 3D view needs it. On other distributions, install the Qt 5 Data Visualization development package, for example `qt5-datavis3d` on Arch Linux or `qt5-qtdatavis3d-devel` on Fedora. The package lists below don't include it yet.
 
 Once you have installed these packages, you can jump directly to [download the source code and build gnss-sdr-monitor](#download-and-build-linux).
 
@@ -174,8 +234,10 @@ Once you have installed these packages, you can jump directly to [download the s
 ### <a name="download-and-build-linux">Clone gnss-sdr-monitor Git repository</a>:
 
 ~~~~~~
-$ git clone https://github.com/acebrianjuan/gnss-sdr-monitor
+$ git clone https://github.com/SchretterNavigation/gnss-sdr-monitor
 ~~~~~~
+
+The original, without the acquisition views, is at [acebrianjuan/gnss-sdr-monitor](https://github.com/acebrianjuan/gnss-sdr-monitor).
 
 ### Build and install gnss-sdr-monitor:
 
@@ -197,4 +259,23 @@ $ sudo make install
 $ cd src/
 $ ./gnss-sdr-monitor
 ~~~~~~
+
+## Known issues
+
+### Qt 5 Data Visualization crashes under Wayland
+
+On Wayland desktop sessions (the default on recent Ubuntu and Fedora), Qt 5's Data Visualization module, which draws the **Acquisition 3D** view, fails to create its OpenGL context when Qt uses its Wayland backend. It reports no error. Instead, the monitor **segfaults at startup** inside `Q3DSurface::addSeries()`.
+
+To avoid this, `main.cpp` makes the monitor use the X11 backend (`xcb`) by default, which runs through XWayland. You don't need to do anything; it just works on a normal desktop. If you set the `QT_QPA_PLATFORM` environment variable yourself, your choice takes precedence. For example:
+
+~~~~~~
+$ QT_QPA_PLATFORM=wayland ./gnss-sdr-monitor    # force native Wayland (the 3D view will crash on affected systems)
+$ QT_QPA_PLATFORM=offscreen ./gnss-sdr-monitor  # headless testing (the 3D view needs a real OpenGL display)
+~~~~~~
+
+If you ever see `could not connect to display` with the `xcb` backend, check that XWayland is running and that `DISPLAY` (and, if needed, `XAUTHORITY`) are set in your environment.
+
+### Running from the VS Code snap terminal
+
+The snap version of VS Code passes its own library paths (`GTK_PATH`, `LOCPATH`, `/snap/core20/...`) to programs started from its integrated terminal. If the monitor fails strangely from there but works from a normal terminal, this is the likely reason. Run it from a regular terminal, or install VS Code from the `.deb` package instead of the snap.
 
