@@ -37,6 +37,13 @@
 
 int main(int argc, char *argv[])
 {
+    // Qt 5 DataVisualization (the 3D surface) can't create its OpenGL context
+    // under the Wayland backend, so default to X11/XWayland unless the user chose one.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+    {
+        qputenv("QT_QPA_PLATFORM", "xcb");
+    }
+
     QApplication app(argc, argv);
     app.setOrganizationName("gnss-sdr");
     app.setOrganizationDomain("gnss-sdr.org");

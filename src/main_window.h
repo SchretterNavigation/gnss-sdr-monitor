@@ -43,6 +43,7 @@
 #include "acquisition_widget.h"
 #include "acq_grid_assembler.h"
 #include "acq_heatmap_widget.h"
+#include "acq_surface_widget.h"
 #include <QAbstractTableModel>
 #include <QChart>
 #include <QChartView>
@@ -108,6 +109,7 @@ private:
     QDockWidget *m_DOPDockWidget;
     QDockWidget *m_acquisitionDockWidget;
     QDockWidget *m_acqHeatmapDockWidget; 
+    QDockWidget *m_acqSurfaceDockWidget; 
 
     QQuickWidget *m_mapWidget;
     TelecommandWidget *m_telecommandWidget;
@@ -115,6 +117,7 @@ private:
     DOPWidget *m_DOPWidget;
     AcquisitionWidget *m_acquisitionWidget; 
     AcqHeatmapWidget *m_acqHeatmapWidget;
+    AcqSurfaceWidget *m_acqSurfaceWidget; 
 
     ChannelTableModel *m_model;
     QUdpSocket *m_socketGnssSynchro;

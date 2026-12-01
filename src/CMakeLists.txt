@@ -20,7 +20,7 @@ protobuf_generate_cpp(PROTO_SRCS3 PROTO_HDRS3 ${CMAKE_SOURCE_DIR}/src/protobuf/a
 set_property(SOURCE ${PROTO_SRCS3} PROPERTY SKIP_AUTOGEN ON)
 set_property(SOURCE ${PROTO_HDRS3} PROPERTY SKIP_AUTOGEN ON)
 
-find_package(Qt5 COMPONENTS Core Gui Widgets Network PrintSupport Quick QuickWidgets Positioning Charts REQUIRED)
+find_package(Qt5 COMPONENTS Core Gui Widgets Network PrintSupport Quick QuickWidgets Positioning Charts DataVisualization REQUIRED)
 if(NOT Qt5_FOUND)
      message(FATAL_ERROR "Fatal error: Qt5 required.")
 endif(NOT Qt5_FOUND)
@@ -41,6 +41,7 @@ set(QT5_LIBRARIES
     Qt5::QuickWidgets
     Qt5::Positioning
     Qt5::Charts
+    Qt5::DataVisualization
 )
 
 set(TARGET ${CMAKE_PROJECT_NAME})
@@ -62,6 +63,7 @@ set(SOURCES
     acquisition_widget.cpp
     acq_grid_assembler.cpp
     acq_heatmap_widget.cpp
+    acq_surface_widget.cpp
     ${PROTO_SRCS}
     ${PROTO_SRCS2}
     ${PROTO_SRCS3}

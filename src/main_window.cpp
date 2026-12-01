@@ -113,6 +113,12 @@ MainWindow::MainWindow(QWidget *parent)
     m_acqHeatmapDockWidget->setWidget(m_acqHeatmapWidget);
     addDockWidget(Qt::TopDockWidgetArea, m_acqHeatmapDockWidget);
 
+    // Acquisition grid 3D surface.
+    m_acqSurfaceDockWidget = new QDockWidget("Acquisition 3D", this);
+    m_acqSurfaceWidget = new AcqSurfaceWidget(m_acqSurfaceDockWidget);
+    m_acqSurfaceDockWidget->setWidget(m_acqSurfaceWidget);
+    addDockWidget(Qt::TopDockWidgetArea, m_acqSurfaceDockWidget);
+
     // QMenuBar.
     ui->actionQuit->setIcon(QIcon::fromTheme("application-exit"));
     ui->actionQuit->setShortcuts(QKeySequence::Quit);
@@ -136,6 +142,8 @@ MainWindow::MainWindow(QWidget *parent)
     ui->mainToolBar->addAction(m_DOPDockWidget->toggleViewAction());
     ui->mainToolBar->addAction(m_acquisitionDockWidget->toggleViewAction()); 
     ui->mainToolBar->addAction(m_acqHeatmapDockWidget->toggleViewAction());
+    ui->mainToolBar->addAction(m_acqSurfaceDockWidget->toggleViewAction());
+
     m_start->setEnabled(false);
     m_stop->setEnabled(true);
     m_clear->setEnabled(false);
@@ -195,6 +203,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Step 5 replaces this with the heatmap widget.
     connect(m_acqGridAssembler, &AcqGridAssembler::frameReady, m_acqHeatmapWidget, &AcqHeatmapWidget::setFrame);
+    connect(m_acqGridAssembler, &AcqGridAssembler::frameReady, m_acqSurfaceWidget, &AcqSurfaceWidget::setFrame);
 
 
     // Load settings from last session.
@@ -354,6 +363,8 @@ void MainWindow::clearEntries()
     m_DOPWidget->clear();
     m_acquisitionWidget->clear(); 
     m_acqHeatmapWidget->clear(); 
+    m_acqSurfaceWidget->clear();
+
 
     m_clear->setEnabled(false);
 }
