@@ -95,7 +95,22 @@ Normally, a GNSS-SDR channel acquires a satellite once and then moves to trackin
 |---|---|---|
 | **Acquisition** | Code delay and Doppler of each search over time, for one selected channel. A spin box picks the channel. Code delay forms a sawtooth because of code Doppler; the Doppler itself changes slowly. | `AcquisitionMonitor.udp_port` (default **1235**) |
 | **Acquisition Grid** | Heatmap of the full search grid for the latest search: code delay on x, Doppler on y, and colour as \|correlation\|² on a dB scale relative to the peak. A red ring marks the detected peak. The title shows PRN, peak position, test statistic, threshold and the detection result. | `AcquisitionMonitor.grid_udp_port` (default **1236**) |
-| **Acquisition 3D** | The same grid as a rotatable 3D surface, with normalized \|correlation\|² as height. Right-drag to rotate, scroll to zoom. | same as the heatmap |
+| **Acquisition 3D** | The same grid as a rotatable 3D surface, with normalized \|correlation\|² as height. The floor is kept square, whatever the axis units. The detected peak is selected and labelled. Right-drag to rotate, scroll to zoom. | same as the heatmap |
+
+<table style="width:100%">
+  <tr>
+    <td width="44%"><img src="./screenshots/acqHeatmap.png"/></td>
+    <td width="56%"><img src="./screenshots/acqSurface.png"/></td>
+  </tr>
+</table>
+
+<sup>Figure: The same search shown as a heatmap and as a 3D surface: GPS PRN 1 on channel 7 at t = 99.5 s, with the peak at code delay 1099 samples and Doppler 7250 Hz (test statistic 51.2 against a threshold of 39.2). The single sharp peak against a flat noise floor is what a successful acquisition looks like. The faint horizontal bands at fixed Doppler, which stretch across every delay, are energy that doesn't depend on code phase.</sup>
+
+<p align="center">
+  <img src="./screenshots/acqTimeSeries.png"/>
+</p>
+
+<sup>Figure: Acquisition time series for channel 7 over 100 s of signal. The code delay drifts steadily from about 1991 to 1097 samples. This is code Doppler: the satellite's motion compresses the received C/A code by the same fraction as the carrier. The Doppler rises slowly from about 7000 to 7250 Hz. Its jitter between neighbouring values comes from Doppler refinement between the 250 Hz search bins.</sup>
 
 ### GNSS-SDR configuration
 

@@ -51,6 +51,10 @@ AcqSurfaceWidget::AcqSurfaceWidget(QWidget *parent) : QWidget(parent)
     m_graph->axisZ()->setTitleVisible(true);
     m_graph->axisY()->setRange(0.0F, 1.0F);
 
+    // Square floor: the X:Z length ratio is fixed at 1:1 regardless of axis units.
+    // The default (0.0) scales by axis range, and 2000 samples vs ~20000 Hz gives a ~1:10 strip.
+    m_graph->setHorizontalAspectRatio(1.0);
+
     m_graph->scene()->activeCamera()->setCameraPreset(Q3DCamera::CameraPresetIsometricRight);
     m_graph->setShadowQuality(QAbstract3DGraph::ShadowQualityNone);  // faster redraws
     m_graph->setSelectionMode(QAbstract3DGraph::SelectionItem);
