@@ -36,8 +36,54 @@
 #include <QList>
 #include <QtGui>
 #include <string.h>
+#include <algorithm>
+#include <cmath>
+#include <set>
 
 #define DEFAULT_BUFFER_SIZE 1000
+
+namespace
+{
+constexpr int kUbloxKeyBase = 1000000;  // u-blox row keys start here; gnss-sdr channel ids are small
+constexpr double kSpeedOfLight = 299792458.0;
+
+// Map a u-blox (gnssId, sigId) pair to the RINEX-style system letter and signal code that
+// gnss-sdr uses, so both devices get the same names. Returns false for signals we don't name.
+bool ubloxSignalCode(uint8_t gnss_id, uint8_t sig_id, std::string &system, std::string &signal)
+{
+    switch (gnss_id)
+        {
+        case 0:  // GPS: 0 L1 C/A, 3 L2 CL, 4 L2 CM
+            system = "G";
+            signal = (sig_id == 0) ? "1C" : (sig_id == 3 || sig_id == 4) ? "2S" : "";
+            break;
+        case 1:  // SBAS: 0 L1 C/A
+            system = "S";
+            signal = (sig_id == 0) ? "1C" : "";
+            break;
+        case 2:  // Galileo: 0 E1C, 1 E1B, 5 E5bI, 6 E5bQ
+            system = "E";
+            signal = (sig_id == 0 || sig_id == 1) ? "1B" : (sig_id == 5 || sig_id == 6) ? "7X" : "";
+            break;
+        case 3:  // BeiDou: 0/1 B1I D1/D2, 2/3 B2I D1/D2
+            system = "C";
+            signal = (sig_id == 0 || sig_id == 1) ? "B1" : (sig_id == 2 || sig_id == 3) ? "B2" : "";
+            break;
+        case 5:  // QZSS: 0 L1 C/A, 4 L2 CM, 5 L2 CL
+            system = "J";
+            signal = (sig_id == 0) ? "1C" : (sig_id == 4 || sig_id == 5) ? "2S" : "";
+            break;
+        case 6:  // GLONASS: 0 L1OF, 2 L2OF
+            system = "R";
+            signal = (sig_id == 0) ? "1G" : (sig_id == 2) ? "2G" : "";
+            break;
+        default:
+            return false;
+        }
+    return !signal.empty();
+}
+}  // namespace
+
 
 /*!
  Constructs an instance of a table model.
@@ -51,8 +97,12 @@ ChannelTableModel::ChannelTableModel(QString settingsFileName) : m_settings(sett
     m_mapSignalPrettyName["2G"] = "L2 C/A";
     m_mapSignalPrettyName["5X"] = "E5a";
     m_mapSignalPrettyName["L5"] = "L5";
+    m_mapSignalPrettyName["7X"] = "E5b";
+    m_mapSignalPrettyName["B1"] = "B1I";
+    m_mapSignalPrettyName["B2"] = "B2I";
 
-    m_columns = 11;
+
+    m_columns = 12;
     m_bufferSize = DEFAULT_BUFFER_SIZE;
 }
 
@@ -87,6 +137,9 @@ QVariant ChannelTableModel::data(const QModelIndex &index, int role) const
 
             QString channel_signal = m_channelsSignal.at(channel_id);
 
+            const QString device = m_channelsDevice.at(channel_id);
+            const bool fromUblox = (device == kDeviceUblox);
+
             boost::circular_buffer<double> channel_time_cbuf =
                 m_channelsTime.at(channel_id);
             boost::circular_buffer<double> channel_prompt_i_cbuf =
@@ -116,7 +169,7 @@ QVariant ChannelTableModel::data(const QModelIndex &index, int role) const
                 switch (index.column())
                 {
                 case 0:
-                    return channel.channel_id();
+                    return fromUblox ? QVariant() : channel.channel_id();
 
                 case 1:
                     return channel_signal;
@@ -125,13 +178,13 @@ QVariant ChannelTableModel::data(const QModelIndex &index, int role) const
                     return channel.prn();
 
                 case 3:
-                    return channel.acq_doppler_hz();
+                    return fromUblox ? QVariant() : channel.acq_doppler_hz();
 
                 case 4:
-                    return channel.acq_delay_samples();
+                    return fromUblox ? QVariant() : channel.acq_delay_samples();
 
                 case 5:
-                    return channel_prompt_iq;
+                    return fromUblox ? QVariant(QList<QVariant>()) : channel_prompt_iq;
 
                 case 6:
                     return channel_cn0;
@@ -143,10 +196,13 @@ QVariant ChannelTableModel::data(const QModelIndex &index, int role) const
                     return channel.tow_at_current_symbol_ms();
 
                 case 9:
-                    return channel.flag_valid_word();
+                    return fromUblox ? QVariant() : channel.flag_valid_word();
 
                 case 10:
                     return channel.pseudorange_m();
+
+                case 11:
+                    return device;
                 }
             }
             else if (role == Qt::ToolTipRole)
@@ -262,6 +318,9 @@ QVariant ChannelTableModel::headerData(int section,
 
             case 10:
                 return "Pseudorange [m]";
+
+            case 11: 
+                return "Device"; 
             }
         }
     }
@@ -283,7 +342,7 @@ void ChannelTableModel::populateChannels(const gnss_sdr::Observables *stocks)
 /*!
  Populates the internal data structures of the table model with the data of the \a ch GnssSynchro object.
  */
-void ChannelTableModel::populateChannel(const gnss_sdr::GnssSynchro *ch)
+void ChannelTableModel::populateChannel(const gnss_sdr::GnssSynchro *ch, const QString &device)
 {
     // Check if channel is valid, if not, do nothing.
     if (ch->fs() != 0)
@@ -364,11 +423,16 @@ void ChannelTableModel::populateChannel(const gnss_sdr::GnssSynchro *ch)
         // Populate map with new signal name.
         m_channelsSignal[ch->channel_id()] = getSignalPrettyName(ch);
 
+        // Which receiver this row came from (needed by sortRows()).
+        m_channelsDevice[ch->channel_id()] = device;
+
         // Check the size of the map of GnssSynchro objects after adding new data.
         if (m_channels.size() != map_size)
         {
-            // Map size has changed so record the new channel number in the vector of channel IDs.
+            // Map size has changed so record the new channel number in the vector of channel IDs,
+            // then re-sort so gnss-sdr rows stay above u-blox rows.
             m_channelsId.push_back(ch->channel_id());
+            sortRows();
         }
     }
 }
@@ -387,6 +451,7 @@ void ChannelTableModel::clearChannel(int ch_id)
     m_channelsPromptQ.erase(ch_id);
     m_channelsCn0.erase(ch_id);
     m_channelsDoppler.erase(ch_id);
+    m_channelsDevice.erase(ch_id); 
 }
 
 /*!
@@ -420,6 +485,22 @@ QString ChannelTableModel::getSignalPrettyName(const gnss_sdr::GnssSynchro *ch)
         else if (ch->system() == "E")
         {
             system_name = QStringLiteral("Galileo");
+        }
+        else if (ch->system() == "R")
+        {
+            system_name = QStringLiteral("GLONASS");
+        }
+        else if (ch->system() == "C")
+        {
+            system_name = QStringLiteral("BeiDou");
+        }
+        else if (ch->system() == "J")
+        {
+            system_name = QStringLiteral("QZSS");
+        }
+        else if (ch->system() == "S")
+        {
+            system_name = QStringLiteral("SBAS");
         }
 
         if (m_mapSignalPrettyName.find(ch->signal()) != m_mapSignalPrettyName.end())
@@ -474,3 +555,76 @@ int ChannelTableModel::getChannelId(int row)
 {
     return m_channelsId.at(row);
 }
+
+/*!
+ Converts one u-blox RXM-RAWX epoch into GnssSynchro rows (one per signal) and drops
+ u-blox rows whose signal is no longer tracked.
+ */
+void ChannelTableModel::populateUbloxEpoch(const UbxRawx &rawx)
+{
+    std::set<int> seen;
+    for (const auto &m : rawx.meas)
+    {
+        std::string system;
+        std::string signal;
+        if (!ubloxSignalCode(m.gnss_id, m.sig_id, system, signal))
+        {
+            continue;
+        }
+
+        // Stable key per (constellation, satellite, signal): L1/L2 of one satellite sort together
+        const int key = kUbloxKeyBase + m.gnss_id * 10000 + m.sv_id * 10 + m.sig_id;
+
+        gnss_sdr::GnssSynchro ch;
+        ch.set_channel_id(key);
+        ch.set_system(system);
+        ch.set_signal(signal);
+        ch.set_prn(m.sv_id);
+        ch.set_fs(1);  // populateChannel() treats fs == 0 as an empty channel
+        ch.set_rx_time(rawx.rcv_tow_s);
+        ch.set_cn0_db_hz(m.cno_dbhz);
+        ch.set_carrier_doppler_hz(m.doppler_hz);
+        if (m.pr_valid)
+        {
+            ch.set_pseudorange_m(m.pr_m);
+            // Transmit time = receive time - travel time (pseudorange / c), so includes the receiver clock bias
+            ch.set_tow_at_current_symbol_ms(
+                static_cast<uint32_t>(std::lround((rawx.rcv_tow_s - m.pr_m / kSpeedOfLight) * 1000.0)));
+        }
+
+        populateChannel(&ch, kDeviceUblox);
+        seen.insert(key);
+    }
+
+    // Remove u-blox signals that were not in this epoch (lost or no longer tracked)
+    std::vector<int> stale;
+    for (const auto &kv : m_channelsDevice)
+    {
+        if (kv.second == kDeviceUblox && seen.count(kv.first) == 0)
+        {
+            stale.push_back(kv.first);
+        }
+    }
+    for (int key : stale)
+    {
+        clearChannel(key);
+    }
+}
+
+/*!
+ Orders the rows: gnss-sdr channels first (in the order they appeared), then u-blox
+ signals by key (constellation, satellite, signal).
+ */
+void ChannelTableModel::sortRows()
+{
+    std::stable_sort(m_channelsId.begin(), m_channelsId.end(), [this](int a, int b) {
+        const bool ua = (m_channelsDevice.at(a) == kDeviceUblox);
+        const bool ub = (m_channelsDevice.at(b) == kDeviceUblox);
+        if (ua != ub)
+        {
+            return ub;  // a goes first if only b is u-blox
+        }
+        return ua && a < b;  // u-blox rows by key; gnss-sdr rows compare equal, so stable_sort keeps their order
+    });
+}
+

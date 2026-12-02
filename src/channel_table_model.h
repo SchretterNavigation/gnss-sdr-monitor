@@ -35,6 +35,7 @@
 #define GNSS_SDR_MONITOR_CHANNEL_TABLE_MODEL_H_
 
 #include "gnss_synchro.pb.h"
+#include "ubx_parser.h"
 #include <boost/circular_buffer.hpp>
 #include <QAbstractTableModel>
 #include <QSettings>
@@ -47,7 +48,12 @@ public:
     void update();
 
     void populateChannels(const gnss_sdr::Observables *m_stocks);
-    void populateChannel(const gnss_sdr::GnssSynchro *ch);
+    void populateChannel(const gnss_sdr::GnssSynchro *ch, const QString &device = kDeviceGnssSdr);
+    void populateUbloxEpoch(const UbxRawx &rawx);
+
+    static constexpr const char *kDeviceGnssSdr = "gnss-sdr";
+    static constexpr const char *kDeviceUblox = "u-blox";
+
     void clearChannel(int ch_id);
     void clearChannels();
     QString getSignalPrettyName(const gnss_sdr::GnssSynchro *ch);
@@ -73,6 +79,7 @@ protected:
     std::vector<int> m_channelsId;
     std::map<int, gnss_sdr::GnssSynchro> m_channels;
     std::map<int, QString> m_channelsSignal;
+    std::map<int, QString> m_channelsDevice;
     std::map<int, boost::circular_buffer<double>> m_channelsTime;
     std::map<int, boost::circular_buffer<double>> m_channelsPromptI;
     std::map<int, boost::circular_buffer<double>> m_channelsPromptQ;
@@ -81,6 +88,7 @@ protected:
 
 private:
     std::map<std::string, QString> m_mapSignalPrettyName;
+    void sortRows(); 
     QSettings m_settings;
 };
 

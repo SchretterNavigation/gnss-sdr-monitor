@@ -53,7 +53,12 @@ void LedDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 
     int size = qMin(option.rect.width(), option.rect.height());
 
-    bool state = index.model()->data(index, Qt::DisplayRole).toBool();
+    const QVariant value = index.model()->data(index, Qt::DisplayRole);
+    if (!value.isValid())
+        {
+            return;  // no TLM status for this row (e.g. u-blox): leave the cell blank
+        }
+    bool state = value.toBool();
 
     painter->save();
 

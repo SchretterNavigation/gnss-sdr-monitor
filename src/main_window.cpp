@@ -78,27 +78,6 @@ MainWindow::MainWindow(QWidget *parent)
         [](const QString &s) { qDebug().noquote() << s; });
     connect(m_ubloxReceiver, &UbloxReceiver::navPvtReceived, m_ubloxTrack, &UbloxTrack::addNavPvt);
     connect(m_ubloxReceiver, &UbloxReceiver::bytesReceived, m_ubloxLogger, &UbloxLogger::write);
-
-    // Temporary (RAWX test): one summary line per epoch
-    connect(m_ubloxReceiver, &UbloxReceiver::rawxReceived, this, [](const UbxRawx &r) {
-        int gps = 0, gal = 0, glo = 0, bds = 0, other = 0, l2 = 0, cp_ok = 0;
-        for (const auto &m : r.meas)
-            {
-                switch (m.gnss_id)
-                    {
-                    case 0: gps++; if (m.sig_id == 3 || m.sig_id == 4) l2++; break;
-                    case 2: gal++; if (m.sig_id == 5 || m.sig_id == 6) l2++; break;
-                    case 3: bds++; if (m.sig_id == 2 || m.sig_id == 3) l2++; break;
-                    case 6: glo++; if (m.sig_id == 2) l2++; break;
-                    default: other++;
-                    }
-                if (m.cp_valid) cp_ok++;
-            }
-        qDebug().noquote() << QString("u-blox RAWX week=%1 tow=%2 meas=%3 [GPS %4 GAL %5 GLO %6 BDS %7 other %8] L2-band=%9 cpValid=%10")
-                                  .arg(r.week).arg(r.rcv_tow_s, 0, 'f', 3).arg(r.meas.size())
-                                  .arg(gps).arg(gal).arg(glo).arg(bds).arg(other).arg(l2).arg(cp_ok);
-    });
-
     startUblox();
 
     // Telecommand widget.
@@ -204,6 +183,24 @@ MainWindow::MainWindow(QWidget *parent)
     ui->tableView->setItemDelegateForColumn(9, new LedDelegate());
     // ui->tableView->setAlternatingRowColors(true);
     // ui->tableView->setSelectionBehavior(QTableView::SelectRows);
+
+    // Device column: model column 11, shown first on screen (visual move only, so the
+    // delegate and click-handler column numbers above stay valid)
+    ui->tableView->horizontalHeader()->moveSection(11, 0);
+
+    // u-blox raw measurements -> channel table, under the same Start/Stop rule as gnss-sdr
+    connect(m_ubloxReceiver, &UbloxReceiver::rawxReceived, this, [this](const UbxRawx &rawx) {
+        if (!m_stop->isEnabled())
+            {
+                return;  // capture stopped
+            }
+        m_model->populateUbloxEpoch(rawx);
+        m_clear->setEnabled(true);
+        if (!m_updateTimer.isActive())
+            {
+                m_updateTimer.start();
+            }
+    });
 
     // Sockets.
     m_socketGnssSynchro = new QUdpSocket(this);
