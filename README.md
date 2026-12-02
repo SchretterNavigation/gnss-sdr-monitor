@@ -8,7 +8,10 @@ This program is a graphical user interface developed with [Qt](https://www.qt.io
 
 > **About this fork**
 >
-> This is a fork of [acebrianjuan/gnss-sdr-monitor](https://github.com/acebrianjuan/gnss-sdr-monitor). It adds live **acquisition monitoring**: a time series of code delay and Doppler for one channel, plus a heatmap and a 3D surface of the full code-delay × Doppler search grid. See [Acquisition monitoring](#acquisition-monitoring).
+> This is a fork of [acebrianjuan/gnss-sdr-monitor](https://github.com/acebrianjuan/gnss-sdr-monitor). It adds:
+>
+> - **Acquisition monitoring:** a time series of code delay and Doppler for one channel, plus a heatmap and a 3D surface of the full code-delay × Doppler search grid. See [Acquisition monitoring](#acquisition-monitoring).
+> - **A u-blox ZED-F9P as a reference receiver,** connected over USB: its position and accuracy circle on the map, its raw L1/L2 measurements in the channel table next to GNSS-SDR's, and raw `.ubx` recording. See [u-blox receiver (ZED-F9P)](#u-blox-receiver-zed-f9p).
 >
 > **The acquisition views need a modified GNSS-SDR.** They depend on features that upstream GNSS-SDR doesn't have: acquisition-only channels and streaming of the acquisition search grid. Use the `my_feature` branch of [SchretterNavigation/gnss-sdr](https://github.com/SchretterNavigation/gnss-sdr/tree/my_feature):
 >
@@ -16,7 +19,7 @@ This program is a graphical user interface developed with [Qt](https://www.qt.io
 > git clone -b my_feature https://github.com/SchretterNavigation/gnss-sdr
 > ```
 >
-> Then build it as described in the [GNSS-SDR build instructions](https://gnss-sdr.org/build-and-install/). Everything else in the monitor (channel table, map, altitude, DOP, telecommand) still works with upstream GNSS-SDR, but the acquisition docks will stay empty.
+> Then build it as described in the [GNSS-SDR build instructions](https://gnss-sdr.org/build-and-install/). Everything else in the monitor (channel table, map, altitude, DOP, telecommand) still works with upstream GNSS-SDR, but the acquisition docks will stay empty. The u-blox features don't need GNSS-SDR at all.
 
 ![](./screenshots/gnss-sdr-monitor.png)
 
@@ -60,7 +63,7 @@ Monitor.client_addresses=127.0.0.1
 Monitor.udp_port=1112
 ```
 
-This will activate the **serialized stream of data from the Monitor block** to the GUI, which will let you see a table-like widget with the status of each channel accompanied by data readings of the acquisition and tracking stages.
+This will activate the **serialized stream of data from the Monitor block** to the GUI, which will let you see a table-like widget with the status of each channel accompanied by data readings of the acquisition and tracking stages. In this fork the table has a **Device** column, shown first, so GNSS-SDR channels can sit next to rows from a [u-blox receiver](#u-blox-receiver-zed-f9p). GNSS-SDR rows are always listed first.
 
 Making sure that the GUI setup matches that of the GNSS-SDR configuration file is a critical step for the connection to work. In the menu bar of the GUI go to `Edit > Preferences`, and verify that the port numbers are correct.
 
@@ -144,7 +147,62 @@ The grid is sent as one UDP datagram per Doppler row, using the `AcqGridRow` pro
 
 ### Monitor ports
 
-The monitor listens on 1235 and 1236 by default. These two ports are not in the Preferences dialog yet. To change them, edit the `port_acquisition` and `port_acq_grid` keys in the `[Preferences_Dialog]` group of `gnss_sdr_monitor_settings.conf`.
+The monitor listens on 1235 and 1236 by default. These two ports are not in the Preferences dialog yet. To change them, edit the `port_acquisition` and `port_acq_grid` keys in the `[Preferences_Dialog]` group of the [settings file](#settings-file).
+
+## u-blox receiver (ZED-F9P)
+
+The monitor can also read a u-blox ZED-F9P over USB, either alongside GNSS-SDR or on its own. That gives you a commercial receiver as a reference to compare GNSS-SDR against: on the map, in the channel table, and in recorded files.
+
+| Feature | What you see |
+|---|---|
+| **Map** | A blue dot and path for the F9P's position. GNSS-SDR stays red. A shaded circle shows the receiver's own horizontal accuracy estimate (hAcc, roughly 1-sigma). Only good fixes are drawn: `gnssFixOK` set and a 3D or GNSS + dead-reckoning fix. A label shows the fix state, for example `u-blox: 3D, 7 SV, hAcc 15.25 m`. **Show u-blox** hides the dot, path and circle. **Follow** centres on the F9P while GNSS-SDR has no position. |
+| **Channel table** | One row per tracked signal from UBX-RXM-RAWX, on both L1 and L2: GPS L1 C/A and L2C, Galileo E1 and E5b, BeiDou B1I and B2I, GLONASS L1 and L2, SBAS and QZSS. Rows show C/N0 and Doppler sparklines (click them for full plots, as with GNSS-SDR), the pseudorange, and a transmit time in the TOW column. The **Device** column reads `u-blox`. u-blox rows are grouped by constellation and satellite, with L1 above L2, and signals the receiver stops tracking are removed. Columns with no RAWX equivalent (CH, ACQ Doppler, ACQ Code Phase, Constellation, TLM) are blank. |
+| **Recording** | The **Record u-blox** toolbar button saves the raw byte stream from the receiver as a `.ubx` file. See [Recordings](#recordings). |
+
+For u-blox rows, **TOW** is the satellite transmit time, worked out as receive time − pseudorange / c. The F9P doesn't report it directly. It includes the receiver clock bias and isn't aligned to a symbol boundary, so it differs slightly from GNSS-SDR's "TOW at current symbol".
+
+The table follows the **Start/Stop** toolbar buttons like GNSS-SDR data does. The map, the recording and the fix label keep updating while capture is stopped.
+
+### Setup
+
+1. Install the Qt Serial Port development package. It's in the [dependency lists](#install-dependencies-using-software-packages) below.
+2. Give your user permission to open serial ports, then **log out and back in**. Locking the screen or opening a new terminal isn't enough, because group membership is only read at login:
+   ```bash
+   sudo usermod -aG dialout $USER
+   # after logging back in:
+   id -nG | grep -o dialout
+   ```
+3. Connect the F9P over USB, with an antenna, and check that it appears and sends data:
+   ```bash
+   ls -l /dev/ttyACM*                            # e.g. /dev/ttyACM0, group dialout
+   timeout 3 cat /dev/ttyACM0 | strings | head   # NMEA sentences such as $GNGGA
+   ```
+4. In the monitor, open **Edit > Preferences > u-blox serial port** and set the device, for example `/dev/ttyACM0`, which is the default. Leave it empty to turn the u-blox features off.
+
+The monitor's terminal output reports the connection state: `u-blox: connected on /dev/ttyACM0`, `lost, retrying`, or `cannot open ... retrying`. If the port is missing, the monitor retries every 2 seconds. If you unplug the receiver, it reconnects automatically when you plug it back in.
+
+**What the monitor changes on the receiver:** when it opens the port, it sends one UBX-CFG-VALSET that turns on UBX-NAV-PVT and UBX-RXM-RAWX output on USB. The change is written to the **RAM layer only**. Nothing is saved to flash, and a power cycle restores the receiver's own configuration. The F9P is powered over USB, so unplugging it also resets it. That's why the monitor sends the VALSET again on every reconnect.
+
+**Compatibility:** tested with a ZED-F9P running firmware HPG 1.32 (protocol 27.31). The receiver must support configuration keys (CFG-VALSET), which means u-blox generation 9 or later. M8 and older receivers are configured with CFG-MSG instead and won't output these messages.
+
+**Sharing an antenna:** if the F9P and your SDR front end share one antenna through a splitter, only one of them should supply DC power to the antenna. Put a DC block on the other path.
+
+### Recordings
+
+Clicking **Record u-blox** starts a recording, and clicking it again stops it. The status bar shows the file path, and the size once it's saved.
+
+- **Location:** `<repo>/logs/ubxLogs/ublox_YYYYMMDD_HHMMSS.ubx`. The name uses UTC, to line up with GNSS time. The folder is created on the first recording. `logs/` is listed in `.gitignore`, so recordings are never committed. To use a different folder, set `log_dir` in the `[Ublox]` group of the [settings file](#settings-file).
+- **Contents:** every byte the receiver sends, unchanged: UBX-NAV-PVT, UBX-RXM-RAWX and the receiver's default NMEA. Expect about 1–2 kB/s with around 20 signals tracked.
+- **Robustness:** the file is flushed after every chunk, so a crash loses at most a fraction of a second. If the receiver is unplugged during a recording, the file stays open and continues when it reconnects.
+
+`.ubx` is u-blox's standard log format, so other tools can read it. For example, RTKLIB's `convbin` converts it to a RINEX observation file, which is the same format GNSS-SDR's PVT block writes:
+
+```bash
+sudo apt install rtklib
+convbin -r ubx logs/ubxLogs/ublox_20261202_045213.ubx    # writes the .obs next to the .ubx
+```
+
+Recordings contain raw measurements but **no broadcast ephemerides**, because UBX-RXM-SFRBX isn't enabled yet. Converted files therefore have observations but no navigation data.
 
 ## OpenStreetMap (OSM) with Qt
 
@@ -152,7 +210,7 @@ The monitor listens on 1235 and 1236 by default. These two ports are not in the 
 
 By default the map uses **Esri** tiles, which need no API key. To use **Thunderforest Atlas** tiles instead, you need a Thunderforest API key. The free "Hobby Project" tier is enough. Sign up or log in at [manage.thunderforest.com](https://manage.thunderforest.com/) to get one.
 
-The key is **not** stored in the source code or in the settings `.conf` file. It lives in its own text file, so `.conf` files can be committed without exposing the key. Save it like this:
+The key is **not** stored in the source code or in the [settings file](#settings-file). It lives in its own text file. Save it like this:
 
 ```bash
 mkdir -p ~/.config/gnss-sdr-monitor
@@ -189,11 +247,19 @@ If you are using Debian 10, Ubuntu 18.04 or above, this can be done by copying a
 ~~~~
 $ sudo apt install build-essential cmake git libboost-dev libboost-system-dev \
        libprotobuf-dev protobuf-compiler qtbase5-dev qtdeclarative5-dev qtpositioning5-dev \
-       libqt5charts5-dev libqt5datavisualization5-dev qml-module-qtquick2 qml-module-qtquick-controls2 \
+       libqt5charts5-dev libqt5datavisualization5-dev libqt5serialport5-dev \
+       qml-module-qtquick2 qml-module-qtquick-controls2 \
        qml-module-qtquick-window2 qml-module-qtlocation qml-module-qtpositioning qml-module-qtquick-layouts
 ~~~~
 
-`libqt5datavisualization5-dev` (Qt Data Visualization) is new in this fork. The Acquisition 3D view needs it. On other distributions, install the Qt 5 Data Visualization development package, for example `qt5-datavis3d` on Arch Linux or `qt5-qtdatavis3d-devel` on Fedora. The package lists below don't include it yet.
+Two of these packages are new in this fork, and CMake stops with an error if either is missing:
+
+| Package (Debian/Ubuntu) | Needed by | Other distributions |
+|---|---|---|
+| `libqt5datavisualization5-dev` | Acquisition 3D view | Arch `qt5-datavis3d`, Fedora `qt5-qtdatavis3d-devel` |
+| `libqt5serialport5-dev` | u-blox receiver | Arch `qt5-serialport`, Fedora `qt5-qtserialport-devel` |
+
+The package lists for other distributions below don't include them yet. Add them from this table, or look for your distribution's Qt 5 Data Visualization and Qt 5 Serial Port development packages.
 
 Once you have installed these packages, you can jump directly to [download the source code and build gnss-sdr-monitor](#download-and-build-linux).
 
@@ -252,7 +318,7 @@ Once you have installed these packages, you can jump directly to [download the s
 $ git clone https://github.com/SchretterNavigation/gnss-sdr-monitor
 ~~~~~~
 
-The original, without the acquisition views, is at [acebrianjuan/gnss-sdr-monitor](https://github.com/acebrianjuan/gnss-sdr-monitor).
+The original, without the acquisition views and u-blox support, is at [acebrianjuan/gnss-sdr-monitor](https://github.com/acebrianjuan/gnss-sdr-monitor).
 
 ### Build and install gnss-sdr-monitor:
 
@@ -262,18 +328,35 @@ $ cmake ..
 $ make
 ~~~~~~
 
-This will create the `gnss-sdr-monitor` executable at the gnss-sdr-monitor/src directory. You can run it from that folder, but if you prefer to install `gnss-sdr-monitor` on your system and have it available anywhere else, do:
+This will create the `gnss-sdr-monitor` executable at `gnss-sdr-monitor/build/src/`. You can run it from there, or install it on your system with:
 
 ~~~~~~
 $ sudo make install
 ~~~~~~
 
+The build records the repository's absolute path, and the monitor keeps its settings file and recordings there (see below). An installed copy therefore still uses the repository it was built from. If you move or re-clone the repository, run `cmake ..` again.
+
 ### Run gnss-sdr-monitor:
 
 ~~~~~~
-$ cd src/
-$ ./gnss-sdr-monitor
+$ ./build/src/gnss-sdr-monitor     # from the repository root; any directory works
 ~~~~~~
+
+### <a name="settings-file">Settings file</a>
+
+The monitor stores its settings (window layout, column widths, UDP ports, map key file path, u-blox port and log folder) in **`gnss_sdr_monitor_settings.conf` in the repository root**. This is the same file no matter which directory you start the monitor from. It's created on first use if it doesn't exist. Every setting has a default, so a missing file just means "use defaults".
+
+- **Settings are saved when the monitor closes normally.** Changes are lost if the process is killed (for example with Ctrl+C in its terminal).
+- **The file is listed in `.gitignore`.** It holds per-user, machine-specific values such as local file paths and serial port names.
+- **Upgrading from an older version:** older versions looked for the file in the directory the monitor was started from, so you may have stray copies in `build/` or `build/src/`. Copy the one with your settings to the repository root and delete the others.
+
+| Group / key | Meaning | Default |
+|---|---|---|
+| `[Preferences_Dialog]` `port_gnss_synchro`, `port_monitor_pvt` | GNSS-SDR Monitor and PVT stream ports | 1112, 1111 |
+| `[Preferences_Dialog]` `port_acquisition`, `port_acq_grid` | Acquisition monitor ports | 1235, 1236 |
+| `[Preferences_Dialog]` `map_api_key_file` | Thunderforest key file | `~/.config/gnss-sdr-monitor/thunderforest.key` |
+| `[Ublox]` `port` | u-blox serial device; empty disables it | `/dev/ttyACM0` |
+| `[Ublox]` `log_dir` | Folder for `.ubx` recordings | `<repo>/logs/ubxLogs` |
 
 ## Known issues
 
@@ -292,5 +375,23 @@ If you ever see `could not connect to display` with the `xcb` backend, check tha
 
 ### Running from the VS Code snap terminal
 
-The snap version of VS Code passes its own library paths (`GTK_PATH`, `LOCPATH`, `/snap/core20/...`) to programs started from its integrated terminal. If the monitor fails strangely from there but works from a normal terminal, this is the likely reason. Run it from a regular terminal, or install VS Code from the `.deb` package instead of the snap.
+The snap version of VS Code passes its own library paths (`GTK_PATH`, `LOCPATH`, `/snap/core20/...`) to programs started from its integrated terminal. The usual symptom is the monitor exiting immediately with:
+
+~~~~~~
+symbol lookup error: /snap/core20/current/lib/x86_64-linux-gnu/libpthread.so.0: undefined symbol: __libc_pthread_init, version GLIBC_PRIVATE
+~~~~~~
+
+Run it from a regular terminal, or clear the snap's variables for that one command:
+
+~~~~~~
+$ env -u GTK_PATH -u GTK_EXE_PREFIX -u GTK_IM_MODULE_FILE -u GIO_MODULE_DIR \
+      -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR -u LOCPATH -u GSETTINGS_SCHEMA_DIR \
+      ./build/src/gnss-sdr-monitor
+~~~~~~
+
+Installing VS Code from the `.deb` package instead of the snap avoids the problem entirely.
+
+### u-blox: "Permission denied" on /dev/ttyACM0
+
+Your session doesn't have the `dialout` group yet. After `sudo usermod -aG dialout $USER`, log out of the desktop completely and back in, or reboot. Locking the screen keeps the old session. To check a running program's groups, use `id -nG` in a terminal started after the new login.
 
