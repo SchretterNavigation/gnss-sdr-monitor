@@ -68,6 +68,14 @@ MainWindow::MainWindow(QWidget *parent)
     // Monitor_Pvt_Wrapper.
     m_monitorPvtWrapper = new MonitorPvtWrapper();
 
+    // u-blox receiver -> track (the track is exposed to the map QML below)
+    m_ubloxTrack = new UbloxTrack(this);
+    m_ubloxReceiver = new UbloxReceiver(this);
+    connect(m_ubloxReceiver, &UbloxReceiver::statusChanged, this,
+        [](const QString &s) { qDebug().noquote() << s; });
+    connect(m_ubloxReceiver, &UbloxReceiver::navPvtReceived, m_ubloxTrack, &UbloxTrack::addNavPvt);
+    startUblox();
+
     // Telecommand widget.
     m_telecommandDockWidget = new QDockWidget("Telecommand", this);
     m_telecommandWidget = new TelecommandWidget(m_telecommandDockWidget, SETTINGS_FILE_NAME);
@@ -79,6 +87,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_mapDockWidget = new QDockWidget("Map", this);
     m_mapWidget = new QQuickWidget(this);
     m_mapWidget->rootContext()->setContextProperty("m_monitor_pvt_wrapper", m_monitorPvtWrapper);
+    m_mapWidget->rootContext()->setContextProperty("m_ublox_track", m_ubloxTrack); 
     m_mapWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
     loadMap();
     m_mapDockWidget->setWidget(m_mapWidget);
@@ -364,7 +373,7 @@ void MainWindow::clearEntries()
     m_acquisitionWidget->clear(); 
     m_acqHeatmapWidget->clear(); 
     m_acqSurfaceWidget->clear();
-
+    m_ubloxTrack->clearData(); 
 
     m_clear->setEnabled(false);
 }
@@ -443,6 +452,21 @@ void MainWindow::loadSettings()
     qDebug() << "Settings Loaded";
 }
 
+void MainWindow::startUblox()
+{
+    m_settings.beginGroup("Ublox");
+    const QString port = m_settings.value("port", "/dev/ttyACM0").toString();
+    m_settings.endGroup();
+
+    if (port.isEmpty())
+        {
+            m_ubloxReceiver->stop();
+            qDebug() << "u-blox: disabled (no port set)";
+            return;
+        }
+    m_ubloxReceiver->start(port);
+}
+
 void MainWindow::showPreferences()
 {
     PreferencesDialog *preferences = new PreferencesDialog(this, SETTINGS_FILE_NAME);
@@ -452,6 +476,8 @@ void MainWindow::showPreferences()
         &MainWindow::setPort);
     connect(preferences, &PreferencesDialog::accepted, this,
         &MainWindow::loadMap);
+    connect(preferences, &PreferencesDialog::accepted, this, 
+        &MainWindow::startUblox);
     preferences->exec();
 }
 

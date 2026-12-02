@@ -89,6 +89,20 @@
        </item>
       </layout>
      </item>
+     <item row="4" column="0">
+      <widget class="QLabel" name="ublox_port_label">
+       <property name="text">
+        <string>u-blox serial port:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="1">
+      <widget class="QLineEdit" name="ublox_port_lineEdit">
+       <property name="toolTip">
+        <string>Serial device of the u-blox receiver, e.g. /dev/ttyACM0. Leave empty to disable.</string>
+       </property>
+      </widget>
+     </item>
     </layout>
    </item>
    <item>

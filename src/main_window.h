@@ -44,6 +44,8 @@
 #include "acq_grid_assembler.h"
 #include "acq_heatmap_widget.h"
 #include "acq_surface_widget.h"
+#include "ublox_receiver.h"
+#include "ublox_track.h"
 #include <QAbstractTableModel>
 #include <QChart>
 #include <QChartView>
@@ -98,6 +100,7 @@ protected:
 private:
     void updateChart(QtCharts::QChart *chart, QtCharts::QXYSeries *series, const QModelIndex &index);
     void loadMap();
+    void startUblox(); 
     QString readMapApiKey();
     QString writeMapProvidersRepository(const QString &apiKey);
 
@@ -136,6 +139,8 @@ private:
     quint16 m_portAcquisition; 
     quint16 m_portAcqGrid;
     AcqGridAssembler *m_acqGridAssembler;
+    UbloxReceiver *m_ubloxReceiver; 
+    UbloxTrack *m_ubloxTrack; 
     QSettings m_settings;
     QTimer m_updateTimer;
 

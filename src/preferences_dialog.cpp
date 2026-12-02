@@ -51,6 +51,11 @@ PreferencesDialog::PreferencesDialog(QWidget *parent, QString settingsFileName) 
     ui->map_api_key_file_lineEdit->setText(m_settings.value("map_api_key_file", defaultMapApiKeyFile()).toString());
     m_settings.endGroup();
 
+    m_settings.beginGroup("Ublox");
+    ui->ublox_port_lineEdit->setText(m_settings.value("port", "/dev/ttyACM0").toString());
+    m_settings.endGroup();
+
+
     connect(this, &PreferencesDialog::accepted, this, &PreferencesDialog::onAccept);
     connect(ui->map_api_key_file_browseButton, &QPushButton::clicked, this, &PreferencesDialog::browseMapApiKeyFile);
 }
@@ -86,6 +91,10 @@ void PreferencesDialog::onAccept()
     m_settings.setValue("port_gnss_synchro", ui->port_gnss_synchro_spinBox->value());
     m_settings.setValue("port_monitor_pvt", ui->port_monitor_pvt_spinBox->value());
     m_settings.setValue("map_api_key_file", ui->map_api_key_file_lineEdit->text().trimmed());
+    m_settings.endGroup();
+
+    m_settings.beginGroup("Ublox");
+    m_settings.setValue("port", ui->ublox_port_lineEdit->text().trimmed());
     m_settings.endGroup();
 
     qDebug() << "Preferences Saved";

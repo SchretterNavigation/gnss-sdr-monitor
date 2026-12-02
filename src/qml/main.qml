@@ -75,6 +75,56 @@ Map
         }
 
     }
+    
+    MapCircle // u-blox horizontal accuracy estimate (hAcc, roughly 1-sigma).
+    {
+        center: m_ublox_track.position
+        radius: m_ublox_track.hAcc      // metres: MapCircle radius is in metres on the ground
+        color: Qt.rgba(0, 0, 1, 0.12)
+        border.color: "blue"
+        border.width: 1
+        visible: show_ublox.checked && m_ublox_track.position.isValid
+    }
+
+    MapPolyline // Path of the u-blox receiver.
+    {
+        line.width: 3
+        line.color: "blue"
+        opacity: 0.5
+        path: m_ublox_track.path
+        visible: show_ublox.checked
+    }
+
+    MapQuickItem // Current position of the u-blox receiver.
+    {
+        id: ublox
+        coordinate: m_ublox_track.position
+        visible: show_ublox.checked
+
+        anchorPoint.x: ubloxIcon.width/2
+        anchorPoint.y: ubloxIcon.height/2
+
+        sourceItem: Rectangle
+        {
+            id: ubloxIcon
+            width: 10
+            height: 10
+            radius: width/2
+            color: "blue"
+            border.color: "white"
+            border.width: 1
+        }
+
+        // Follow the u-blox only while gnss-sdr has no position of its own.
+        onCoordinateChanged:
+        {
+            if (follow.checked && !m_monitor_pvt_wrapper.position.isValid && coordinate.isValid)
+            {
+                map.center = coordinate;
+            }
+        }
+    }
+
 
     ColumnLayout
     {
@@ -91,6 +141,22 @@ Map
             checked: true
             text: "Follow"
         }
+
+        CheckBox // Show u-blox CheckBox.
+        {
+            id: show_ublox
+            checked: true
+            text: "Show u-blox"
+        }
+
+        Label // u-blox fix status.
+        {
+            text: "u-blox: " + m_ublox_track.fixText
+            color: m_ublox_track.hasFix ? "blue" : "gray"
+            padding: 4
+            background: Rectangle { color: "white"; opacity: 0.7; radius: 3 }
+        }
+
     }
 
     Connections
