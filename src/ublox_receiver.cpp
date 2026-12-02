@@ -66,27 +66,38 @@ void UbloxReceiver::tryOpen()
         }
     m_port.clear();  // discard bytes buffered before we opened
     emit statusChanged(QString("u-blox: connected on %1").arg(m_portName));
-    enableNavPvt();
+    enableMessages();
 }
 
-void UbloxReceiver::enableNavPvt()
+void UbloxReceiver::enableMessages()
 {
-    // CFG-VALSET (0x06 0x8A): version 0, layer RAM (0x01), 2 reserved bytes, then
-    // key CFG-MSGOUT-UBX_NAV_PVT_USB = 0x20910009 (little-endian), U1 value 1 = every epoch
-    const QByteArray payload("\x00\x01\x00\x00\x09\x00\x91\x20\x01", 9);
+    // CFG-VALSET (0x06 0x8A): version 0, layer RAM (0x01), 2 reserved bytes, then key/value pairs:
+    //   CFG-MSGOUT-UBX_NAV_PVT_USB  = 0x20910009 -> 1 (every epoch)
+    //   CFG-MSGOUT-UBX_RXM_RAWX_USB = 0x209102a7 -> 1 (every epoch)
+    const QByteArray payload("\x00\x01\x00\x00"
+                             "\x09\x00\x91\x20" "\x01"
+                             "\xa7\x02\x91\x20" "\x01",
+                             14);
     m_port.write(ubxFrame(0x06, 0x8A, payload));
 }
+
 
 void UbloxReceiver::onReadyRead()
 {
     const QByteArray data = m_port.readAll();
-    const auto fixes = m_parser.feed(reinterpret_cast<const uint8_t *>(data.constData()),
-                                     static_cast<size_t>(data.size()));
-    for (const auto &pvt : fixes)
+    emit bytesReceived(data); 
+    const UbxParseResult res = m_parser.feed(reinterpret_cast<const uint8_t *>(data.constData()),
+                                             static_cast<size_t>(data.size()));
+    for (const auto &pvt : res.nav_pvt)
         {
             emit navPvtReceived(pvt);
         }
+    for (const auto &rawx : res.rawx)
+        {
+            emit rawxReceived(rawx);
+        }
 }
+
 
 void UbloxReceiver::onError(QSerialPort::SerialPortError error)
 {

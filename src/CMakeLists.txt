@@ -68,6 +68,7 @@ set(SOURCES
     ubx_parser.cpp
     ublox_receiver.cpp
     ublox_track.cpp
+    ublox_logger.cpp
     ${PROTO_SRCS}
     ${PROTO_SRCS2}
     ${PROTO_SRCS3}
@@ -84,6 +85,10 @@ set(RESOURCES
 )
 
 add_executable(${TARGET} ${SOURCES} ${UI_SOURCES} ${RESOURCES})
+
+# Absolute path of the repo, so runtime files (settings, logs) land inside it
+# no matter which directory the monitor is started from
+target_compile_definitions(${TARGET} PRIVATE GNSS_SDR_MONITOR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 target_link_libraries(${TARGET} PUBLIC ${QT5_LIBRARIES} Boost::boost protobuf::libprotobuf)
 

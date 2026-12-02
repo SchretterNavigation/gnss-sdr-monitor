@@ -48,11 +48,13 @@
 #include <QtCharts>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkDatagram>
+#include <QSignalBlocker>
 #include <iostream>
 #include <sstream>
 #include <algorithm>
 
-#define SETTINGS_FILE_NAME QString("gnss_sdr_monitor_settings.conf")
+// Settings always live in the repo root (git-ignored), wherever the monitor is started from
+#define SETTINGS_FILE_NAME (QString(GNSS_SDR_MONITOR_SOURCE_DIR) + "/gnss_sdr_monitor_settings.conf")
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), ui(new Ui::MainWindow), m_settings(SETTINGS_FILE_NAME, QSettings::NativeFormat)
@@ -71,9 +73,32 @@ MainWindow::MainWindow(QWidget *parent)
     // u-blox receiver -> track (the track is exposed to the map QML below)
     m_ubloxTrack = new UbloxTrack(this);
     m_ubloxReceiver = new UbloxReceiver(this);
+    m_ubloxLogger = new UbloxLogger(this);
     connect(m_ubloxReceiver, &UbloxReceiver::statusChanged, this,
         [](const QString &s) { qDebug().noquote() << s; });
     connect(m_ubloxReceiver, &UbloxReceiver::navPvtReceived, m_ubloxTrack, &UbloxTrack::addNavPvt);
+    connect(m_ubloxReceiver, &UbloxReceiver::bytesReceived, m_ubloxLogger, &UbloxLogger::write);
+
+    // Temporary (RAWX test): one summary line per epoch
+    connect(m_ubloxReceiver, &UbloxReceiver::rawxReceived, this, [](const UbxRawx &r) {
+        int gps = 0, gal = 0, glo = 0, bds = 0, other = 0, l2 = 0, cp_ok = 0;
+        for (const auto &m : r.meas)
+            {
+                switch (m.gnss_id)
+                    {
+                    case 0: gps++; if (m.sig_id == 3 || m.sig_id == 4) l2++; break;
+                    case 2: gal++; if (m.sig_id == 5 || m.sig_id == 6) l2++; break;
+                    case 3: bds++; if (m.sig_id == 2 || m.sig_id == 3) l2++; break;
+                    case 6: glo++; if (m.sig_id == 2) l2++; break;
+                    default: other++;
+                    }
+                if (m.cp_valid) cp_ok++;
+            }
+        qDebug().noquote() << QString("u-blox RAWX week=%1 tow=%2 meas=%3 [GPS %4 GAL %5 GLO %6 BDS %7 other %8] L2-band=%9 cpValid=%10")
+                                  .arg(r.week).arg(r.rcv_tow_s, 0, 'f', 3).arg(r.meas.size())
+                                  .arg(gps).arg(gal).arg(glo).arg(bds).arg(other).arg(l2).arg(cp_ok);
+    });
+
     startUblox();
 
     // Telecommand widget.
@@ -144,6 +169,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_clear = ui->mainToolBar->addAction("Clear");
     ui->mainToolBar->addSeparator();
     m_closePlotsAction = ui->mainToolBar->addAction("Close Plots");
+    m_recordUbloxAction = ui->mainToolBar->addAction("Record u-blox");
+    m_recordUbloxAction->setCheckable(true);
+    connect(m_recordUbloxAction, &QAction::toggled, this, &MainWindow::toggleUbloxRecording);
     ui->mainToolBar->addSeparator();
     ui->mainToolBar->addAction(m_telecommandDockWidget->toggleViewAction());
     ui->mainToolBar->addAction(m_mapDockWidget->toggleViewAction());
@@ -466,6 +494,33 @@ void MainWindow::startUblox()
         }
     m_ubloxReceiver->start(port);
 }
+
+void MainWindow::toggleUbloxRecording(bool on)
+{
+    if (!on)
+        {
+            const QString file = m_ubloxLogger->fileName();
+            const qint64 bytes = m_ubloxLogger->bytesWritten();
+            m_ubloxLogger->stop();
+            statusBar()->showMessage(QString("u-blox recording saved: %1 (%2 kB)")
+                                         .arg(file).arg(bytes / 1024.0, 0, 'f', 1));
+            return;
+        }
+
+    m_settings.beginGroup("Ublox");
+    const QString dir = m_settings.value("log_dir", QString(GNSS_SDR_MONITOR_SOURCE_DIR) + "/logs/ubxLogs").toString();
+    m_settings.endGroup();
+
+    if (!m_ubloxLogger->start(dir))
+        {
+            statusBar()->showMessage("u-blox recording failed: " + m_ubloxLogger->errorString());
+            const QSignalBlocker blocker(m_recordUbloxAction);  // uncheck without re-entering this slot
+            m_recordUbloxAction->setChecked(false);
+            return;
+        }
+    statusBar()->showMessage("Recording u-blox to " + m_ubloxLogger->fileName());
+}
+
 
 void MainWindow::showPreferences()
 {

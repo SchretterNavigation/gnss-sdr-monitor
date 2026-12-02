@@ -46,6 +46,7 @@
 #include "acq_surface_widget.h"
 #include "ublox_receiver.h"
 #include "ublox_track.h"
+#include "ublox_logger.h"
 #include <QAbstractTableModel>
 #include <QChart>
 #include <QChartView>
@@ -101,6 +102,7 @@ private:
     void updateChart(QtCharts::QChart *chart, QtCharts::QXYSeries *series, const QModelIndex &index);
     void loadMap();
     void startUblox(); 
+    void toggleUbloxRecording(bool on); 
     QString readMapApiKey();
     QString writeMapProvidersRepository(const QString &apiKey);
 
@@ -141,6 +143,8 @@ private:
     AcqGridAssembler *m_acqGridAssembler;
     UbloxReceiver *m_ubloxReceiver; 
     UbloxTrack *m_ubloxTrack; 
+    UbloxLogger *m_ubloxLogger;
+    QAction *m_recordUbloxAction; 
     QSettings m_settings;
     QTimer m_updateTimer;
 

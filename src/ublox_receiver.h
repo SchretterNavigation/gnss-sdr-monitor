@@ -20,7 +20,9 @@ public:
     bool isOpen() const { return m_port.isOpen(); }
 
 signals:
+    void bytesReceived(const QByteArray &data); // every chunk read, before parsing (for raw logging)
     void navPvtReceived(const UbxNavPvt &pvt);
+    void rawxReceived(const UbxRawx &rawx); 
     void statusChanged(const QString &status);
 
 private slots:
@@ -29,7 +31,7 @@ private slots:
     void onError(QSerialPort::SerialPortError error);
 
 private:
-    void enableNavPvt();
+    void enableMessages();
 
     QSerialPort m_port;
     QTimer m_retryTimer;
